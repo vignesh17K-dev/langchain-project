@@ -4,9 +4,9 @@ from dotenv import load_dotenv
 from langchain_core.runnables import RunnablePassthrough
 from langchain_ollama import ChatOllama, OllamaEmbeddings
 from langchain_pinecone import PineconeVectorStore
-from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.output_parsers import StrOutputParser
-
+# from langchain_core.messages import HumanMessage, AIMessage
 
 load_dotenv()
 print("intializing")
@@ -17,18 +17,27 @@ vector_store = PineconeVectorStore(
     index_name=os.environ["INDEX_NAME"], embedding=embedding
 )
 
+
 retriever = vector_store.as_retriever(search_kwargs={"k": 3})
 
-prompt_template = ChatPromptTemplate.from_template("""
-         Answer the question based only on the following context:
+prompt_template = ChatPromptTemplate.from_messages(
+    [
+        (
+            "system",
+            """
+        You are a documentation assistant.
+        Answer questions based on the following context.
 
-{context}
+        Context:
+        {context}
 
-Question: {question}
- 
-Provide a detailed answer:
-
-""")
+        If there is insufficient information, say so.
+        """,
+        ),
+        MessagesPlaceholder(variable_name="chat_history"),
+        ("human", "{question}"),
+    ]
+)
 
 
 def format_doc(docs):
@@ -47,8 +56,17 @@ def get_chain_retriever():
     return chain_retriever
 
 
-if __name__ == "__main__":
-    query = {"question": "What is the difference between a Store and a Checkpointer?"}
-    chain = get_chain_retriever()
-    result = chain.invoke(query)
-    print(result)
+# if __name__ == "__main__":
+#     chat_history = []
+
+#     while True:
+#         question = "What is the difference between a Store and a Checkpointer?"
+#         chain = get_chain_retriever()
+
+#         if question == "exit":
+#             break
+
+#         result = chain.invoke({"question": question, "chat_history": chat_history})
+#         chat_history.append(HumanMessage(content=question))
+#         chat_history.append(AIMessage(content=result))
+
