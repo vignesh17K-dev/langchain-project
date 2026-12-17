@@ -49,6 +49,8 @@ with st.sidebar:
         st.session_state.chat_history = []
         st.rerun()
 
+with st.chat_message("assistant"):
+        st.markdown("Hello, I'm a documentation helper AI. Ask me anything about LangChain and LangGraph.")
 
 if question:
     with st.chat_message("user"):

@@ -66,23 +66,51 @@ def get_document(documents: list):
     return document_data
 
 
-if __name__ == "__main__":
+async def index_documents_async(
+    vectorstore: PineconeVectorStore, documents: list, batch_size: int = 500
+):
+    batches = [
+        documents[i : i + batch_size] for i in range(0, len(documents), batch_size)
+    ]
+
+    # [[0-500][501-1000][1001-1500][1501-2000][2001-2500][2501-3000][3001-3500][3501-4000][4001-4500][4501-5000]]
+    print(f"indexing {len(documents)} chunks in {len(batches)} batches of {batch_size}")
+
+    async def add_batch(batch: list, batch_num: int):
+        try:
+            await asyncio.to_thread(vectorstore.add_documents, batch)
+            print(f"indexed batch {batch_num}/{len(batches)} ({len(batch)} documents)")
+            return True
+        except Exception as e:
+            print(f"failed to index batch {batch_num}: {e}")
+            return False
+
+    results = await asyncio.gather(
+        *[add_batch(batch, i + 1) for i, batch in enumerate(batches)],
+        return_exceptions=True,
+    )
+    successful = sum(1 for result in results if result is True)
+    print(f"indexed {successful}/{len(batches)} batches")
+
+
+async def main():
     url_data = get_documentation_urls()
     urls = get_chunk_url(url_data)
-    document = asyncio.run(get_page_content(urls))
+    document = await get_page_content(urls)
     document_data = get_document(document)
 
     print("splitting")
     text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
-    text = text_splitter.split_documents(document_data)
+    chunks = text_splitter.split_documents(document_data)
 
     print("embedding")
     embedding = OllamaEmbeddings(model="nomic-embed-text:latest", temperature=0)
-
-    PineconeVectorStore.from_documents(
-        documents=text,
-        embedding=embedding,
+    vectorstore = PineconeVectorStore(
         index_name=os.environ["INDEX_NAME"],
-        embeddings_chunk_size=20,
-        batch_size=20,
+        embedding=embedding,
     )
+    await index_documents_async(vectorstore, chunks, batch_size=500)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
